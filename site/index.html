@@ -1,0 +1,1660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>production-planner | Schedule parallel factory lines</title>
+<meta name="description" content="Plan production across parallel lines with shifts, cleaning stops, changeovers, line speeds, OEE, stock, and batch constraints.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f1eb">
+<meta property="og:title" content="production-planner | Schedule parallel factory lines">
+<meta property="og:description" content="A file-based Python scheduler for production planners who need the real factory constraints on the board.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://andrew-abdelmalak.github.io/production-planner/assets/social-preview.png">
+<meta property="og:image:alt" content="production-planner schedule board with parallel factory lines">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="production-planner | Schedule parallel factory lines">
+<meta name="twitter:description" content="A file-based Python scheduler for production planners who need the real factory constraints on the board.">
+<meta name="twitter:image" content="https://andrew-abdelmalak.github.io/production-planner/assets/social-preview.png">
+<link rel="stylesheet" href="assets/fonts.css">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f2f1eb;
+  --surface: #fbfaf5;
+  --surface-strong: #e7e8e1;
+  --surface-dark: #20282a;
+  --ink: #1d292a;
+  --muted: #586568;
+  --faint: #5d6b6b;
+  --line: #c5cbc6;
+  --line-strong: #8c9995;
+  --accent: #b84624;
+  --accent-deep: #80351f;
+  --accent-soft: #f0d7ca;
+  --blue: #1e5b74;
+  --green: #236b55;
+  --yellow: #d5aa25;
+  --hatch: rgba(32, 40, 42, .14);
+  --block-1: #1f627b;
+  --block-2: #b84a2b;
+  --block-3: #b38b1e;
+  --block-4: #2b795c;
+  --block-5: #806342;
+  --block-6: #4f5c63;
+  --block-text: #fffef8;
+  --shadow: 0 8px 24px rgba(29, 41, 42, .08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #182022;
+    --surface: #20292b;
+    --surface-strong: #2c3638;
+    --surface-dark: #0f1516;
+    --ink: #f0f1e9;
+    --muted: #b5c0bd;
+    --faint: #91a09d;
+    --line: #3d4a4b;
+    --line-strong: #687876;
+    --accent: #ed845e;
+    --accent-deep: #ffc1aa;
+    --accent-soft: #513127;
+    --blue: #75c0d7;
+    --green: #80c9a6;
+    --yellow: #f0ca55;
+    --hatch: rgba(240, 241, 233, .13);
+    --block-1: #2b7896;
+    --block-2: #c75b3a;
+    --block-3: #c29c2d;
+    --block-4: #398866;
+    --block-5: #927354;
+    --block-6: #63757c;
+    --block-text: #fffef8;
+    --shadow: 0 8px 24px rgba(0, 0, 0, .22);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Ubuntu Sans", Ubuntu, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+::selection { background: var(--yellow); color: #1d292a; }
+a {
+  color: inherit;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+}
+a:hover { color: var(--accent); text-decoration-color: currentColor; }
+button, a { touch-action: manipulation; }
+button { font: inherit; }
+:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+img, video { display: block; max-width: 100%; height: auto; }
+code, pre, .mono {
+  font-family: "Ubuntu Sans Mono", "Ubuntu Mono", ui-monospace, monospace;
+}
+code { font-size: .92em; }
+pre { margin: 0; }
+table { border-collapse: collapse; width: 100%; }
+section, h1, h2, h3 { scroll-margin-top: 24px; }
+
+.wrap {
+  width: min(1180px, calc(100% - 32px));
+  margin-inline: auto;
+}
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -56px;
+  z-index: 20;
+  padding: 8px 12px;
+  background: var(--ink);
+  color: var(--bg);
+  text-decoration: none;
+}
+.skip-link:focus { top: 12px; }
+.eyebrow, .section-label, .step-number, .run-label, .nav-version {
+  font-size: .77rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+.eyebrow, .section-label, .run-label { color: var(--accent); }
+.site-header {
+  border-top: 7px solid var(--surface-dark);
+  border-bottom: 1px solid var(--line);
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 18px 28px;
+  min-height: 72px;
+  padding-block: 12px;
+}
+.wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: auto;
+  font-size: 1.12rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.nav-version {
+  color: var(--muted);
+  font-size: .7rem;
+  letter-spacing: .08em;
+}
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 18px;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.nav-links a { text-decoration: none; }
+.nav-links a:hover { color: var(--accent); }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s ease;
+}
+.button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.button-solid {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fffdf7;
+}
+.button-solid:hover {
+  border-color: var(--accent-deep);
+  background: var(--accent-deep);
+  color: #fffdf7;
+  transform: translateY(-1px);
+}
+
+.hero {
+  padding: clamp(54px, 9vw, 112px) 0 clamp(48px, 8vw, 96px);
+  border-bottom: 1px solid var(--line);
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(300px, .84fr);
+  gap: clamp(36px, 7vw, 96px);
+  align-items: end;
+}
+h1, h2, h3, p { margin-top: 0; }
+h1, h2, h3 {
+  font-weight: 720;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+h1 {
+  max-width: 15ch;
+  margin-bottom: 20px;
+  font-size: clamp(2.45rem, 6vw, 5.4rem);
+  line-height: .98;
+}
+h2 {
+  max-width: 18ch;
+  margin-bottom: 15px;
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  line-height: 1.02;
+}
+h3 {
+  margin-bottom: 7px;
+  font-size: 1.16rem;
+  line-height: 1.12;
+}
+.hero-lede {
+  max-width: 59ch;
+  margin-bottom: 28px;
+  color: var(--muted);
+  font-size: 1.12rem;
+}
+.install-command {
+  display: flex;
+  align-items: stretch;
+  max-width: 560px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-dark);
+  color: #f5f5ed;
+}
+.install-command code {
+  min-width: 0;
+  flex: 1;
+  padding: 11px 14px;
+  overflow-x: auto;
+  font-size: .88rem;
+  white-space: nowrap;
+}
+.copy-button {
+  flex: none;
+  min-width: 92px;
+  border: 0;
+  border-left: 1px solid #536266;
+  background: transparent;
+  color: #f5f5ed;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.copy-button:hover { background: rgba(255, 255, 255, .1); }
+.hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 17px;
+  font-size: .95rem;
+  font-weight: 700;
+}
+.hero-links a::after {
+  content: " ↗";
+  color: var(--accent);
+}
+.hero-aside {
+  border-top: 5px solid var(--accent);
+  padding-top: 17px;
+}
+.hero-aside p {
+  margin-bottom: 18px;
+  color: var(--muted);
+}
+.hero-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  list-style: none;
+}
+.hero-facts li {
+  min-height: 78px;
+  padding: 13px 14px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .88rem;
+}
+.hero-facts strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-size: 1.18rem;
+  font-weight: 720;
+}
+
+.section {
+  padding: clamp(68px, 10vw, 132px) 0 0;
+}
+.section-head {
+  display: grid;
+  grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr);
+  gap: 28px;
+  align-items: end;
+  margin-bottom: 32px;
+}
+.section-head > div:last-child { max-width: 66ch; }
+.section-head > div:last-child p {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 1.03rem;
+}
+.section-head h2 { margin-bottom: 0; }
+.section-label { margin-bottom: 13px; }
+
+.schedule-panel {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.dataset-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-strong);
+}
+.dataset-tab {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+.dataset-tab:hover { border-color: var(--accent); color: var(--ink); }
+.dataset-tab[aria-selected="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+.dataset-tab strong, .dataset-tab small { display: block; }
+.dataset-tab strong { font-size: .9rem; }
+.dataset-tab small { margin-top: 2px; font-size: .73rem; }
+.schedule-topline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 15px 16px 13px;
+}
+.schedule-topline strong { font-size: 1.05rem; }
+.schedule-topline span:last-child {
+  color: var(--muted);
+  font-size: .84rem;
+}
+.schedule-viewport {
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--line-strong) var(--surface-strong);
+}
+.schedule-viewport:focus-visible { outline-offset: -4px; }
+.gantt {
+  --label-width: 138px;
+  width: 100%;
+  min-width: 900px;
+  padding: 0 16px 15px;
+}
+.gantt-head, .gantt-lane {
+  display: grid;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+}
+.gantt-head { height: 52px; }
+.gantt-axis {
+  position: relative;
+  border-bottom: 1px solid var(--line-strong);
+}
+.axis-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-left: 1px solid var(--line);
+  color: var(--faint);
+  font-size: .7rem;
+  white-space: nowrap;
+}
+.axis-tick span {
+  position: absolute;
+  top: 7px;
+  left: 6px;
+}
+.axis-tick.major { border-left-color: var(--line-strong); }
+.axis-tick.major span {
+  top: 7px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.gantt-lane {
+  min-height: 78px;
+  border-bottom: 1px solid var(--line);
+}
+.gantt-lane:last-child { border-bottom: 0; }
+.gantt-line-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-right: 14px;
+  line-height: 1.15;
+}
+.gantt-line-label strong { font-size: .95rem; }
+.gantt-line-label span {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+.gantt-track {
+  position: relative;
+  min-height: 78px;
+  overflow: visible;
+}
+.gantt-grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+.gantt-grid-line.major { background: var(--line-strong); }
+.downtime {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 7px);
+  border-right: 1px solid var(--hatch);
+  border-left: 1px solid var(--hatch);
+  pointer-events: none;
+}
+.downtime span {
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .68rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+.schedule-block {
+  position: absolute;
+  top: 13px;
+  bottom: 13px;
+  min-width: 3px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--block-color);
+  color: var(--block-text);
+  text-align: left;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+button.schedule-block { cursor: pointer; }
+.schedule-block:hover {
+  z-index: 3;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .28), 0 3px 8px rgba(0, 0, 0, .2);
+  transform: translateY(-2px);
+}
+.schedule-block[aria-pressed="true"] {
+  z-index: 4;
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+.schedule-block.dark-label { color: #1d292a; }
+.schedule-block .block-label {
+  display: block;
+  max-width: calc(100% - 12px);
+  margin: 0 6px;
+  overflow: hidden;
+  font-size: .73rem;
+  font-weight: 700;
+  line-height: 1;
+  text-overflow: clip;
+  white-space: nowrap;
+  transform: translateY(21px);
+}
+.changeover-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .95) 0 3px, transparent 3px 6px);
+}
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+.kpi {
+  min-height: 84px;
+  padding: 15px 16px;
+  border-right: 1px solid var(--line);
+}
+.kpi:last-child { border-right: 0; }
+.kpi-value {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 1.52rem;
+  font-weight: 720;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-label {
+  color: var(--muted);
+  font-size: .77rem;
+}
+.schedule-under {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 310px);
+  gap: 28px;
+  margin-top: 22px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 9px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: .83rem;
+}
+.legend li { display: inline-flex; align-items: center; gap: 7px; }
+.legend-swatch {
+  display: inline-block;
+  width: 24px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--block-color);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .22);
+}
+.legend-swatch.hatch {
+  background: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 7px);
+  border: 1px solid var(--line-strong);
+  box-shadow: none;
+}
+.legend-swatch.changeover {
+  width: 5px;
+  background: repeating-linear-gradient(0deg, var(--muted) 0 3px, transparent 3px 6px);
+  box-shadow: none;
+}
+.block-detail {
+  min-height: 176px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-strong);
+}
+.block-detail .detail-kicker {
+  margin-bottom: 5px;
+  color: var(--accent);
+  font-size: .73rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.block-detail h3 { margin-bottom: 3px; font-size: 1.16rem; }
+.detail-id {
+  margin-bottom: 13px;
+  color: var(--muted);
+  font-size: .76rem;
+}
+.detail-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.detail-list dt { color: var(--muted); }
+.detail-list dd { margin: 0; text-align: right; }
+.record-note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: .86rem;
+}
+.record-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.handles-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line-strong);
+  border-left: 1px solid var(--line-strong);
+}
+.handle {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 154px;
+  padding: 21px 20px;
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+.handle-number {
+  color: var(--accent);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.handle p { margin-bottom: 0; color: var(--muted); font-size: .9rem; }
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line-strong);
+  background: var(--line-strong);
+}
+.step {
+  min-width: 0;
+  padding: 22px 20px 24px;
+  background: var(--surface);
+}
+.step-number {
+  display: block;
+  margin-bottom: 21px;
+  color: var(--accent);
+}
+.step p { color: var(--muted); font-size: .91rem; }
+.step code { word-break: break-word; }
+.code-block {
+  position: relative;
+  margin-top: 18px;
+  padding: 14px 15px;
+  overflow-x: auto;
+  border: 1px solid #4b5b5e;
+  background: var(--surface-dark);
+  color: #f3f2e9;
+}
+.code-block pre {
+  min-width: max-content;
+  font-size: .78rem;
+  line-height: 1.6;
+  white-space: pre;
+}
+.code-block { display: flex; flex-direction: column; }
+.code-block .copy-button {
+  align-self: flex-end;
+  margin: 6px 6px 0;
+  min-width: 54px;
+  min-height: 31px;
+  padding: 3px 8px;
+  border: 1px solid #657578;
+}
+.file-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.file-list li {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  color: var(--ink);
+  font-size: .75rem;
+}
+.preview-table {
+  overflow-x: auto;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+.preview-table caption {
+  padding: 8px 0 5px;
+  color: var(--muted);
+  font-size: .75rem;
+  text-align: left;
+}
+.preview-table th, .preview-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: .75rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.preview-table th { color: var(--muted); font-weight: 650; }
+.preview-table td { font-variant-numeric: tabular-nums; }
+.preview-table tr:last-child td { border-bottom: 0; }
+.template-link {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.app-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr);
+  gap: 30px;
+  align-items: start;
+}
+.media-frame {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #111719;
+  box-shadow: var(--shadow);
+}
+.run-video { width: 100%; aspect-ratio: 1280 / 832; object-fit: cover; }
+.media-caption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: .83rem;
+}
+.app-notes {
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+.app-notes li {
+  padding: 11px 0 11px 17px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .91rem;
+}
+.app-notes li:last-child { border-bottom: 0; }
+.app-notes li::marker { color: var(--accent); }
+.still {
+  margin: 31px 0 0;
+}
+.still a {
+  display: block;
+  border: 1px solid var(--line-strong);
+  background: #111719;
+}
+.still img { width: 100%; }
+
+.fix-intro {
+  max-width: 72ch;
+  margin-bottom: 28px;
+  color: var(--muted);
+  font-size: 1.03rem;
+}
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line-strong);
+  background: var(--line-strong);
+}
+.run-card {
+  min-width: 0;
+  padding: 20px;
+  background: var(--surface);
+}
+.run-card.after { background: var(--surface-dark); color: #f3f2e9; }
+.run-card.after .run-label { color: var(--yellow); }
+.run-card.after .run-meta, .run-card.after .run-stats dt { color: #b5c0bd; }
+.run-card.after .run-stats dd { color: #f3f2e9; }
+.run-card h3 { margin-bottom: 3px; }
+.run-meta {
+  margin-bottom: 17px;
+  color: var(--muted);
+  font-size: .83rem;
+}
+.mini-gantt {
+  overflow: hidden;
+  --label-width: 80px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 17px;
+  padding: 0 0 4px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.mini-gantt .gantt-head { height: 31px; }
+.mini-gantt .gantt-axis { border-bottom-color: var(--line); }
+.mini-gantt .axis-tick { font-size: .58rem; }
+.mini-gantt .axis-tick span { top: 5px; left: 4px; }
+.mini-gantt .axis-tick:not(.major) span { display: none; }
+.mini-gantt .gantt-lane { min-height: 42px; }
+.mini-gantt .gantt-track { min-height: 42px; }
+.mini-gantt .gantt-line-label { padding-right: 8px; }
+.mini-gantt .gantt-line-label strong { font-size: .7rem; }
+.mini-gantt .gantt-line-label span { display: none; }
+.mini-gantt .gantt-grid-line { opacity: .72; }
+.mini-gantt .downtime span { display: none; }
+.mini-gantt .schedule-block { top: 8px; bottom: 8px; }
+.mini-gantt .schedule-block .block-label { display: none; }
+.run-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.run-stats dt {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: .72rem;
+}
+.run-stats dd {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 720;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.fix-note {
+  max-width: 72ch;
+  margin: 21px 0 0;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.limits-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line-strong);
+  border-left: 1px solid var(--line-strong);
+}
+.limit {
+  min-height: 176px;
+  padding: 20px;
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+.limit p { margin-bottom: 0; color: var(--muted); font-size: .9rem; }
+
+.site-footer {
+  margin-top: clamp(72px, 11vw, 144px);
+  border-top: 7px solid var(--surface-dark);
+}
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 28px;
+  padding-block: 22px 30px;
+  color: var(--muted);
+  font-size: .84rem;
+}
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.footer-links a { text-decoration: none; }
+
+@media (max-width: 960px) {
+  .hero-grid, .app-grid { grid-template-columns: minmax(0, 1fr); }
+  .hero-aside { max-width: 620px; }
+  .handles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .limits-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .nav { align-items: flex-start; flex-wrap: wrap; }
+  .nav-links { order: 3; width: 100%; }
+  .section-head { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .section-head h2 { max-width: 22ch; }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .schedule-under { grid-template-columns: minmax(0, 1fr); }
+  .compare-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .wrap { width: min(100% - 24px, 1180px); }
+  .nav { gap: 14px 17px; }
+  .nav-links { gap: 5px 13px; font-size: .82rem; }
+  .nav .button { min-height: 38px; padding-inline: 11px; }
+  h1 { font-size: clamp(2.35rem, 14vw, 4rem); }
+  .hero { padding-top: 48px; }
+  .hero-facts { grid-template-columns: minmax(0, 1fr); }
+  .dataset-tabs { flex-direction: column; }
+  .dataset-tab { width: 100%; }
+  .gantt { min-width: 820px; padding-inline: 11px; }
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi:nth-child(2) { border-right: 0; }
+  .kpi:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
+  .handles-grid, .limits-grid { grid-template-columns: minmax(0, 1fr); }
+  .run-stats { gap: 8px; }
+  .run-stats dd { font-size: 1.05rem; }
+  .footer-inner { align-items: flex-start; flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+  .schedule-block:hover, .button-solid:hover { transform: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="wordmark" href="#top"><span translate="no">production-planner</span><span class="nav-version">v0.1.0</span></a>
+    <nav class="nav-links" aria-label="Primary navigation">
+      <a href="#schedule">Schedule</a>
+      <a href="#handles">What it handles</a>
+      <a href="#start">Start</a>
+      <a href="#app">Desktop app</a>
+      <a href="#fix">The fix</a>
+    </nav>
+    <a class="button button-solid" href="https://github.com/andrew-abdelmalak/production-planner">GitHub</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">Open-source factory scheduling</p>
+        <h1 id="hero-title">Plan production across parallel lines, with the factory's real constraints.</h1>
+        <p class="hero-lede">I built <span translate="no">production-planner</span> for planners who need a usable schedule around shifts, cleaning stops, changeovers, speeds, and stock. Start with the board below, then run the same workflow on your own files.</p>
+        <div class="install-command" aria-label="Install command">
+          <code id="hero-install">uv sync --locked --extra gui</code>
+          <button class="copy-button" type="button" data-copy="hero-install">Copy install</button>
+        </div>
+        <div class="hero-links">
+          <a href="https://github.com/andrew-abdelmalak/production-planner">View the repository</a>
+          <a href="https://github.com/andrew-abdelmalak/production-planner/blob/main/docs/input-format.md">Read the input docs</a>
+        </div>
+      </div>
+      <aside class="hero-aside" aria-label="Project facts">
+        <p>This page shows a recorded run on bundled sample data. It is a way to inspect the schedule before installing anything.</p>
+        <ul class="hero-facts">
+          <li><strong>Python</strong>3.11+ with a CLI</li>
+          <li><strong>3 formats</strong>JSON, CSV, or Excel</li>
+          <li><strong>GUI</strong>PySide6 desktop planner</li>
+          <li><strong>License</strong>Apache-2.0</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section" id="schedule" aria-labelledby="schedule-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="section-label">01 · See a run</p>
+          <h2 id="schedule-title">Start with the schedule.</h2>
+        </div>
+        <div>
+          <p>Switch between the three bundled datasets. Hover, focus, or tap a block to inspect its product, line, time window, units, and changeover. The shaded windows are periods when no shift is running.</p>
+        </div>
+      </div>
+
+      <div class="schedule-panel">
+        <div class="dataset-tabs" role="tablist" aria-label="Bundled schedule datasets">
+          <button class="dataset-tab" type="button" role="tab" aria-selected="true" aria-controls="schedule-panel" data-dataset="water">
+            <strong>Bottling benchmark</strong>
+            <small>3 lines · 6 SKUs</small>
+          </button>
+          <button class="dataset-tab" type="button" role="tab" aria-selected="false" aria-controls="schedule-panel" data-dataset="small">
+            <strong>Small factory</strong>
+            <small>2 lines · 5 SKUs</small>
+          </button>
+          <button class="dataset-tab" type="button" role="tab" aria-selected="false" aria-controls="schedule-panel" data-dataset="template">
+            <strong>Excel template</strong>
+            <small>2 lines · 5 SKUs</small>
+          </button>
+        </div>
+        <div id="schedule-panel" role="tabpanel" aria-label="Interactive production schedule">
+          <div class="schedule-topline">
+            <strong id="dataset-title">Bottling benchmark</strong>
+            <span>Scroll inside the schedule to see the full planning horizon</span>
+          </div>
+          <div class="schedule-viewport" role="region" aria-label="Interactive Gantt schedule. Use Tab to focus production blocks." tabindex="0">
+            <div class="gantt" id="gantt">
+              <noscript>Enable JavaScript to view the bundled schedule.</noscript>
+            </div>
+          </div>
+          <div class="kpi-strip" id="kpi-strip" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="schedule-under">
+        <ul class="legend" id="schedule-legend" aria-label="Schedule legend"></ul>
+        <aside class="block-detail" id="block-detail" aria-live="polite" aria-label="Selected production block">
+          <p class="detail-kicker">Selected block</p>
+          <h3>Choose a block</h3>
+          <p class="detail-id">The schedule will show its run details here.</p>
+        </aside>
+      </div>
+      <p class="record-note"><span class="record-dot" aria-hidden="true"></span><span>Recorded run, not a live optimizer: seed 42, population 30, 20 generations, bundled sample data.</span></p>
+    </div>
+  </section>
+
+  <section class="section" id="handles" aria-labelledby="handles-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="section-label">02 · Constraints first</p>
+          <h2 id="handles-title">What it handles</h2>
+        </div>
+        <div>
+          <p>I keep the schedule close to the decisions a planner already makes on a board. The solver treats these operating rules as part of the input.</p>
+        </div>
+      </div>
+      <div class="handles-grid">
+        <article class="handle">
+          <span class="handle-number">01</span>
+          <div><h3>Weekday shifts</h3><p>Shift windows can vary by day, including the Friday outage and overnight availability.</p></div>
+        </article>
+        <article class="handle">
+          <span class="handle-number">02</span>
+          <div><h3>Clean-in-place stops</h3><p>Daily cleaning windows and continuous-run caps break long batches where the line requires it.</p></div>
+        </article>
+        <article class="handle">
+          <span class="handle-number">03</span>
+          <div><h3>Sequence-dependent changeovers</h3><p>Setup minutes and cost depend on the previous SKU, not only on the line.</p></div>
+        </article>
+        <article class="handle">
+          <span class="handle-number">04</span>
+          <div><h3>Line-specific speed and OEE</h3><p>Compatible lines run at their own nominal speed and efficiency multiplier.</p></div>
+        </article>
+        <article class="handle">
+          <span class="handle-number">05</span>
+          <div><h3>Starting stock</h3><p>On-hand units count toward demand before the remaining volume is placed on a line.</p></div>
+        </article>
+        <article class="handle">
+          <span class="handle-number">06</span>
+          <div><h3>Minimum batch size</h3><p>Small fragments are rejected when they fall below the product's minimum continuous batch.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="start" aria-labelledby="start-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="section-label">03 · Bring your data</p>
+          <h2 id="start-title">Start with your own data in 3 steps.</h2>
+        </div>
+        <div>
+          <p>Use the Excel template if you want one workbook, or fill the six CSV files when you want each table under version control. No Python code changes are needed.</p>
+        </div>
+      </div>
+
+      <div class="steps">
+        <article class="step">
+          <span class="step-number">Step 1</span>
+          <h3>Install with <code>uv</code></h3>
+          <p>Clone the repository and sync the GUI extra.</p>
+          <div class="code-block">
+            <button class="copy-button" type="button" data-copy="install-code">Copy</button>
+            <pre id="install-code">git clone https://github.com/andrew-abdelmalak/production-planner.git
+cd production-planner
+uv sync --locked --extra gui</pre>
+          </div>
+        </article>
+
+        <article class="step">
+          <span class="step-number">Step 2</span>
+          <h3>Fill the template</h3>
+          <p>Copy the Excel workbook or edit the same six tables as CSV files.</p>
+          <ul class="file-list" aria-label="CSV input files">
+            <li><code>lines.csv</code></li>
+            <li><code>skus.csv</code></li>
+            <li><code>line_speeds.csv</code></li>
+            <li><code>shifts.csv</code></li>
+            <li><code>changeovers.csv</code></li>
+            <li><code>settings.csv</code></li>
+          </ul>
+          <div class="preview-table">
+            <table>
+              <caption>A small <code>skus.csv</code> preview</caption>
+              <thead><tr><th>sku_id</th><th>demand_units</th><th>min_batch_size</th></tr></thead>
+              <tbody>
+                <tr><td>SKU-001</td><td>20,000</td><td>500</td></tr>
+                <tr><td>SKU-005</td><td>8,000</td><td>400</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <a class="template-link" href="https://github.com/andrew-abdelmalak/production-planner/tree/main/templates">Open the template files ↗</a>
+        </article>
+
+        <article class="step">
+          <span class="step-number">Step 3</span>
+          <h3>Run the CLI or desktop GUI</h3>
+          <p>Write a schedule workbook, then open the planner when you want to inspect the board.</p>
+          <div class="code-block">
+            <button class="copy-button" type="button" data-copy="run-code">Copy</button>
+            <pre id="run-code">uv run production-planner -i templates/factory_template.xlsx -o outputs/schedule.xlsx --seed 42</pre>
+          </div>
+          <div class="code-block">
+            <button class="copy-button" type="button" data-copy="gui-code">Copy</button>
+            <pre id="gui-code">uv run production-planner-gui</pre>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="app" aria-labelledby="app-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="section-label">04 · Inspect the board</p>
+          <h2 id="app-title">Open the desktop planner when you need a board.</h2>
+        </div>
+        <div>
+          <p>The PySide6 app loads the same files and gives you editable inputs, a Gantt chart, result cards, run history, and exports. The capture below is the real app solving the sample.</p>
+        </div>
+      </div>
+
+      <div class="app-grid">
+        <figure>
+          <div class="media-frame">
+            <video class="run-video" controls muted loop playsinline preload="none" poster="assets/gui-run-poster.jpg" width="1280" height="832" aria-describedby="video-caption">
+              <source src="assets/gui-run.mp4" type="video/mp4">
+              Your browser does not support the local video.
+            </video>
+          </div>
+          <figcaption class="media-caption" id="video-caption">Muted manual playback with controls. It loops after you start it. Looping is disabled when reduced motion is requested.</figcaption>
+        </figure>
+        <div>
+          <ul class="app-notes">
+            <li>Editable products, speeds, settings, lines, and shifts.</li>
+            <li>A Gantt chart per line, colored by product.</li>
+            <li>Results for the sample, including demand met, units, and changeovers.</li>
+            <li>A history of ensemble runs, with the best run marked.</li>
+            <li>Export to JSON, CSV, or Excel.</li>
+          </ul>
+        </div>
+      </div>
+
+      <figure class="still">
+        <a href="assets/gui-final-1600.jpg">
+          <img src="assets/gui-final-1600.jpg" width="1600" height="1040" loading="lazy" decoding="async" alt="The production-planner desktop app after a run, with factory inputs, a three-line Gantt chart, results, run history, and a log.">
+        </a>
+        <figcaption class="media-caption">Full-size still of the finished run.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="fix" aria-labelledby="fix-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="section-label">05 · A measured fix</p>
+          <h2 id="fix-title">A bug I fixed, with numbers.</h2>
+        </div>
+        <div>
+          <p class="fix-intro">The pre-fix decoder moved a batch past each daily stop instead of splitting it around the available windows. The two small boards below use the bundled <code>before</code> dataset and the fixed bottling run.</p>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <article class="run-card" aria-labelledby="before-title">
+          <p class="run-label">Before</p>
+          <h3 id="before-title">Original code</h3>
+          <p class="run-meta">Pre-fix baseline on the bottling sample</p>
+          <div class="mini-gantt" id="before-gantt" role="img" aria-label="Before schedule Gantt"></div>
+          <dl class="run-stats">
+            <div><dt>Units made</dt><dd id="before-units">1,044,804</dd></div>
+            <div><dt>Makespan</dt><dd id="before-makespan">37.21 h</dd></div>
+            <div><dt>600 ml shrink</dt><dd id="before-fulfil">1.7%</dd></div>
+          </dl>
+        </article>
+        <article class="run-card after" aria-labelledby="after-title">
+          <p class="run-label">After</p>
+          <h3 id="after-title">Fixed code</h3>
+          <p class="run-meta">Recorded seeded run on the same sample</p>
+          <div class="mini-gantt" id="after-gantt" role="img" aria-label="Fixed schedule Gantt"></div>
+          <dl class="run-stats">
+            <div><dt>Units made</dt><dd id="after-units">2,170,000</dd></div>
+            <div><dt>Makespan</dt><dd id="after-makespan">113.90 h</dd></div>
+            <div><dt>Demand met</dt><dd id="after-fulfil">100.0%</dd></div>
+          </dl>
+        </article>
+      </div>
+      <p class="fix-note">The baseline left the 600 ml shrink at 1.7% fulfilment. The fixed run reaches 100.0% fulfilment on the bundled sample. The sample is evidence of this run, not a plant measurement.</p>
+    </div>
+  </section>
+
+  <section class="section" id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="section-label">06 · Scope</p>
+          <h2 id="limits-title">What it does not do.</h2>
+        </div>
+        <div>
+          <p>I keep the boundary visible so a schedule is not mistaken for a production system.</p>
+        </div>
+      </div>
+      <div class="limits-grid">
+        <article class="limit">
+          <h3>Not an optimality proof</h3>
+          <p>The solver is a stochastic heuristic. It searches for feasible schedules and does not prove global optimality.</p>
+        </article>
+        <article class="limit">
+          <h3>Not an ERP or MES connector</h3>
+          <p>The workflow is file-based. Inputs and outputs are JSON, CSV, or Excel files.</p>
+        </article>
+        <article class="limit">
+          <h3>Not plant data</h3>
+          <p>The bundled datasets are examples for repeatable runs, not measurements from a production plant.</p>
+        </article>
+        <article class="limit">
+          <h3>Not plant hardware</h3>
+          <p>Nothing on this page ran on plant hardware. The app and solver ran as software.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span><span translate="no">production-planner</span> · Apache-2.0 · v0.1.0</span>
+    <nav class="footer-links" aria-label="Footer navigation">
+      <a href="https://github.com/andrew-abdelmalak/production-planner">GitHub</a>
+      <a href="https://github.com/andrew-abdelmalak/production-planner/blob/main/CHANGELOG.md">CHANGELOG</a>
+      <a href="https://github.com/andrew-abdelmalak/production-planner/issues">Issues</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="assets/plan.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var PLAN = window.PLAN;
+  if (!PLAN) throw new Error('assets/plan.js did not load');
+
+  var COLORS = ['var(--block-1)', 'var(--block-2)', 'var(--block-3)', 'var(--block-4)', 'var(--block-5)', 'var(--block-6)'];
+  var numberFormat = new Intl.NumberFormat('en-US');
+  var dayFormat = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  });
+  var timeFormat = new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC'
+  });
+  var DATASET_LABELS = {
+    water: 'Bottling benchmark',
+    small: 'Small factory',
+    template: 'Excel template'
+  };
+  var currentDataset = 'water';
+  var selectedByDataset = {};
+
+  function make(tag, className) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  }
+
+  function at(dataset, hours) {
+    var match = dataset.start.match(/(\d+)-(\d+)-(\d+)T(\d+):(\d+)/);
+    var date = new Date(Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5])
+    ) + Math.round(hours * 3600000));
+    return date;
+  }
+
+  function timeLabel(date) {
+    var value = timeFormat.format(date);
+    return value.replace(/^24:/, '00:');
+  }
+
+  function stamp(dataset, hours) {
+    var date = at(dataset, hours);
+    return dayFormat.format(date) + ' ' + timeLabel(date);
+  }
+
+  function percent(hours, horizon) {
+    return Math.max(0, Math.min(horizon, hours)) / horizon * 100 + '%';
+  }
+
+  function spanPercent(start, end, horizon) {
+    var length = Math.min(horizon, end) - Math.max(0, start);
+    return Math.max(0, length) / horizon * 100 + '%';
+  }
+
+  function skuMap(dataset) {
+    var map = {};
+    dataset.skus.forEach(function (sku, index) {
+      map[sku.id] = {
+        data: sku,
+        color: COLORS[index % COLORS.length],
+        index: index
+      };
+    });
+    return map;
+  }
+
+  function shortName(name) {
+    return name
+      .replace(' Water', '')
+      .replace(' (Shrink)', ' · shrink')
+      .replace(' (Carton)', ' · carton');
+  }
+
+  function lineParts(id) {
+    var match = id.match(/^(.+?)\s*\((.+)\)$/);
+    return match ? [match[1], match[2]] : [id, ''];
+  }
+
+  function blockLabel(dataset, block, line, sku) {
+    var setup = block.co > 0
+      ? ', ' + block.co + ' minute changeover from ' + (block.from || 'previous SKU')
+      : ', no changeover';
+    return sku.data.name + ', ' + line.id + ', ' + stamp(dataset, block.s) + ' to ' + stamp(dataset, block.e) + ', ' + numberFormat.format(block.u) + ' units' + setup;
+  }
+
+  function setSelected(buttons, id) {
+    buttons.forEach(function (button) {
+      button.setAttribute('aria-pressed', button.dataset.blockId === id ? 'true' : 'false');
+    });
+  }
+
+  function renderGantt(root, key, options) {
+    var dataset = PLAN[key];
+    var info = skuMap(dataset);
+    var interactive = options.interactive === true;
+    var compact = options.compact === true;
+    var buttons = [];
+    root.replaceChildren();
+    root.classList.toggle('compact', compact);
+
+    var head = make('div', 'gantt-head');
+    head.appendChild(make('div', 'gantt-label-spacer'));
+    var axis = make('div', 'gantt-axis');
+    for (var hour = 0; hour <= dataset.horizon; hour += 6) {
+      var tick = make('div', 'axis-tick' + (hour % 24 === 0 ? ' major' : ''));
+      tick.style.left = percent(hour, dataset.horizon);
+      var tickText = make('span');
+      tickText.textContent = hour % 24 === 0 ? dayFormat.format(at(dataset, hour)) : timeLabel(at(dataset, hour));
+      tick.appendChild(tickText);
+      axis.appendChild(tick);
+    }
+    head.appendChild(axis);
+    root.appendChild(head);
+
+    var lanes = make('div', 'gantt-lanes');
+    dataset.lines.forEach(function (line) {
+      var lane = make('div', 'gantt-lane');
+      var label = make('div', 'gantt-line-label');
+      var parts = lineParts(line.id);
+      var primary = make('strong');
+      primary.textContent = parts[0];
+      label.appendChild(primary);
+      if (parts[1]) {
+        var secondary = make('span');
+        secondary.textContent = parts[1];
+        label.appendChild(secondary);
+      }
+      lane.appendChild(label);
+
+      var track = make('div', 'gantt-track');
+      for (var gridHour = 0; gridHour <= dataset.horizon; gridHour += 6) {
+        var gridLine = make('i', 'gantt-grid-line' + (gridHour % 24 === 0 ? ' major' : ''));
+        gridLine.style.left = percent(gridHour, dataset.horizon);
+        gridLine.setAttribute('aria-hidden', 'true');
+        track.appendChild(gridLine);
+      }
+      line.down.forEach(function (window) {
+        if (window[0] >= dataset.horizon) return;
+        var downtime = make('div', 'downtime');
+        downtime.style.left = percent(window[0], dataset.horizon);
+        downtime.style.width = spanPercent(window[0], window[1], dataset.horizon);
+        downtime.title = 'No shift running, ' + stamp(dataset, window[0]) + ' to ' + stamp(dataset, Math.min(dataset.horizon, window[1]));
+        downtime.setAttribute('aria-hidden', 'true');
+        if (!compact && window[1] - window[0] >= 6) {
+          var downtimeLabel = make('span');
+          downtimeLabel.textContent = 'no shift';
+          downtime.appendChild(downtimeLabel);
+        }
+        track.appendChild(downtime);
+      });
+
+      line.blocks.forEach(function (block) {
+        var sku = info[block.sku];
+        if (!sku) return;
+        var blockNode = make(interactive ? 'button' : 'div', 'schedule-block');
+        blockNode.style.left = percent(block.s, dataset.horizon);
+        blockNode.style.width = spanPercent(block.s, block.e, dataset.horizon);
+        blockNode.style.setProperty('--block-color', sku.color);
+        if (sku.index === 2) blockNode.classList.add('dark-label');
+        if (interactive) {
+          blockNode.type = 'button';
+          blockNode.dataset.blockId = block.id;
+          blockNode.setAttribute('aria-pressed', 'false');
+          blockNode.setAttribute('aria-label', blockLabel(dataset, block, line, sku));
+          blockNode.title = blockLabel(dataset, block, line, sku);
+          var select = function () {
+            selectedByDataset[key] = block.id;
+            setSelected(buttons, block.id);
+            if (options.onSelect) options.onSelect(dataset, block, line, sku);
+          };
+          blockNode.addEventListener('click', select);
+          blockNode.addEventListener('focus', select);
+          blockNode.addEventListener('mouseenter', select);
+          buttons.push(blockNode);
+        }
+        if (block.co > 0) {
+          var changeover = make('i', 'changeover-mark');
+          changeover.setAttribute('aria-hidden', 'true');
+          blockNode.appendChild(changeover);
+        }
+        var blockText = make('span', 'block-label');
+        blockText.textContent = shortName(sku.data.name);
+        blockNode.appendChild(blockText);
+        track.appendChild(blockNode);
+      });
+      lane.appendChild(track);
+      lanes.appendChild(lane);
+    });
+    root.appendChild(lanes);
+
+    if (interactive && buttons.length) {
+      var requestedId = options.selectedId || buttons[0].dataset.blockId;
+      var initial = buttons.find(function (button) { return button.dataset.blockId === requestedId; }) || buttons[0];
+      initial.dispatchEvent(new Event('mouseenter'));
+    }
+  }
+
+  function renderDetails(dataset, block, line, sku) {
+    var detail = document.getElementById('block-detail');
+    detail.replaceChildren();
+    var kicker = make('p', 'detail-kicker');
+    kicker.textContent = line.id;
+    detail.appendChild(kicker);
+    var title = make('h3');
+    title.textContent = sku.data.name;
+    detail.appendChild(title);
+    var id = make('p', 'detail-id mono');
+    id.textContent = block.id;
+    detail.appendChild(id);
+    var list = make('dl', 'detail-list');
+    var rows = [
+      ['Starts', stamp(dataset, block.s)],
+      ['Ends', stamp(dataset, block.e)],
+      ['Units', numberFormat.format(block.u)],
+      ['Changeover', block.co > 0 ? block.co + ' min' : 'None']
+    ];
+    if (block.co > 0 && block.from) rows.push(['From', block.from]);
+    rows.forEach(function (row) {
+      var term = make('dt');
+      term.textContent = row[0];
+      var value = make('dd');
+      value.textContent = row[1];
+      list.appendChild(term);
+      list.appendChild(value);
+    });
+    detail.appendChild(list);
+  }
+
+  function renderKpis(dataset) {
+    var kpi = dataset.kpi;
+    var strip = document.getElementById('kpi-strip');
+    strip.replaceChildren();
+    [
+      ['Fulfilment', kpi.fulfil + '%'],
+      ['Makespan', kpi.makespan + ' h'],
+      ['Changeover time', kpi.co_min + ' min'],
+      ['Utilisation', kpi.util + '%']
+    ].forEach(function (item) {
+      var cell = make('div', 'kpi');
+      var value = make('span', 'kpi-value');
+      value.textContent = item[1];
+      var label = make('span', 'kpi-label');
+      label.textContent = item[0];
+      cell.appendChild(value);
+      cell.appendChild(label);
+      strip.appendChild(cell);
+    });
+  }
+
+  function renderLegend(dataset) {
+    var list = document.getElementById('schedule-legend');
+    var info = skuMap(dataset);
+    list.replaceChildren();
+    dataset.skus.forEach(function (sku) {
+      var item = make('li');
+      var swatch = make('i', 'legend-swatch');
+      swatch.style.setProperty('--block-color', info[sku.id].color);
+      swatch.setAttribute('aria-hidden', 'true');
+      item.appendChild(swatch);
+      var text = document.createTextNode(shortName(sku.name));
+      item.appendChild(text);
+      list.appendChild(item);
+    });
+    [
+      ['hatch', 'No shift running'],
+      ['changeover', 'Changeover starts here']
+    ].forEach(function (item) {
+      var legendItem = make('li');
+      var swatch = make('i', 'legend-swatch ' + item[0]);
+      swatch.setAttribute('aria-hidden', 'true');
+      legendItem.appendChild(swatch);
+      legendItem.appendChild(document.createTextNode(item[1]));
+      list.appendChild(legendItem);
+    });
+  }
+
+  function drawSchedule() {
+    var dataset = PLAN[currentDataset];
+    document.getElementById('dataset-title').textContent = DATASET_LABELS[currentDataset];
+    renderKpis(dataset);
+    renderLegend(dataset);
+    renderGantt(document.getElementById('gantt'), currentDataset, {
+      interactive: true,
+      selectedId: selectedByDataset[currentDataset],
+      onSelect: renderDetails
+    });
+  }
+
+  function datasetStats(dataset) {
+    var units = dataset.kpi ? Number(dataset.kpi.units) : dataset.skus.reduce(function (total, sku) {
+      return total + Number(sku.made);
+    }, 0);
+    var end = dataset.kpi ? Number(dataset.kpi.makespan) : Math.max.apply(null, dataset.lines.map(function (line) {
+      return line.blocks.length ? Math.max.apply(null, line.blocks.map(function (block) { return block.e; })) : 0;
+    }));
+    var shrink = dataset.skus.find(function (sku) { return sku.id === '600ml Water (Shrink)'; });
+    return {
+      units: numberFormat.format(units),
+      makespan: end.toFixed(2) + ' h',
+      fulfil: shrink ? ((shrink.made / shrink.demand) * 100).toFixed(1) + '%' : dataset.kpi.fulfil + '%'
+    };
+  }
+
+  function renderComparison() {
+    var before = datasetStats(PLAN.before);
+    var after = datasetStats(PLAN.water);
+    document.getElementById('before-units').textContent = before.units;
+    document.getElementById('before-makespan').textContent = before.makespan;
+    document.getElementById('before-fulfil').textContent = before.fulfil;
+    document.getElementById('after-units').textContent = after.units;
+    document.getElementById('after-makespan').textContent = after.makespan;
+    document.getElementById('after-fulfil').textContent = PLAN.water.kpi.fulfil + '%';
+    renderGantt(document.getElementById('before-gantt'), 'before', { compact: true });
+    renderGantt(document.getElementById('after-gantt'), 'water', { compact: true });
+  }
+
+  document.querySelectorAll('.dataset-tab').forEach(function (tab, index, tabs) {
+    tab.tabIndex = index === 0 ? 0 : -1;
+    tab.addEventListener('click', function () {
+      currentDataset = tab.dataset.dataset;
+      tabs.forEach(function (other) {
+        other.setAttribute('aria-selected', other === tab ? 'true' : 'false');
+        other.tabIndex = other === tab ? 0 : -1;
+      });
+      drawSchedule();
+    });
+    tab.addEventListener('keydown', function (event) {
+      var direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!direction) return;
+      event.preventDefault();
+      var next = tabs[(index + direction + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  });
+
+  function copyText(id, button) {
+    var text = document.getElementById(id).textContent;
+    var original = button.textContent;
+    var done = function (success) {
+      button.textContent = success ? 'Copied' : 'Copy failed';
+      window.setTimeout(function () { button.textContent = original; }, 1800);
+    };
+    var fallback = function () {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var success = false;
+      try { success = document.execCommand('copy'); } catch (error) {}
+      area.remove();
+      done(success);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  document.querySelectorAll('[data-copy]').forEach(function (button) {
+    button.addEventListener('click', function () { copyText(button.dataset.copy, button); });
+  });
+
+  var video = document.querySelector('.run-video');
+  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function syncVideoMotion() {
+    video.loop = !reducedMotion.matches;
+  }
+  syncVideoMotion();
+  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', syncVideoMotion);
+  else if (reducedMotion.addListener) reducedMotion.addListener(syncVideoMotion);
+
+  drawSchedule();
+  renderComparison();
+})();
+</script>
+</body>
+</html>

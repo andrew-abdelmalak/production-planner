@@ -168,8 +168,7 @@ class ScheduleSolution:
     """
     Complete production schedule for all lines.
 
-    This is the top-level solution container, similar to FleetSolution
-    in the EV routing project.
+    This is the top-level solution container: one LineSolution per line.
 
     Attributes:
         line_solutions: List of LineSolution objects (one per line)

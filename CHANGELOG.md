@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Product website under `site/`, deployed to GitHub Pages by `.github/workflows/pages.yml`.
+
+### Changed
+- Reworded two docstrings so they no longer refer to another project.
+- Updated Ruff to 0.17.6 in `uv.lock`.
+
+## [0.1.0] - 2026-11-14
+
+### Added
+- Initial public baseline with core scheduling dataclasses, hard/soft constraints, genetic and ensemble optimizers, JSON loader, sample water bottling factory config, and PySide6 desktop Gantt application.
+
 - Packaged the project with `pyproject.toml`, `uv.lock` (`exclude-newer = "14 days"`), and console entry points `production-planner` and `production-planner-gui`.
 - Added generic factory CSV directory (`templates/*.csv`) and multi-sheet Excel (`templates/factory_template.xlsx`) loaders, exporters, and [docs/input-format.md](docs/input-format.md).
 - Added headless CLI (`app/cli.py`) supporting JSON, CSV, and Excel inputs/outputs, ensemble runs, scenario presets, and deterministic `--seed` runs.
@@ -18,8 +29,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Returned zero changeover time and cost when consecutive blocks run the same SKU even if `changeover_matrices` is empty.
 - Wired `ConfigPanel` horizon, changeover, and cleaning spinboxes to `ProductionParams`, fixed `MainWindow._export_schedule()` to call `save_solution_json` (plus `.csv`/`.xlsx`), and removed import-time `supply_chain_planner.log` side effects.
 - Updated `scripts/build_exe.py` from `PyQt6` to `PySide6`.
-
-## [0.1.0] - 2026-11-14
-
-### Added
-- Initial public baseline with core scheduling dataclasses, hard/soft constraints, genetic and ensemble optimizers, JSON loader, sample water bottling factory config, and PySide6 desktop Gantt application.

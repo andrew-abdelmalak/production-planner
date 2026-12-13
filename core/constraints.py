@@ -5,8 +5,7 @@ Defines hard and soft constraints for production scheduling:
 - Hard Constraints: Must be satisfied for feasibility
 - Soft Constraints: Optimization targets (penalized if violated)
 
-This mirrors the comprehensive constraint checking in the EV project's
-FleetSolution.is_feasible() method.
+All checks are pure functions over a ScheduleSolution.
 """
 
 from __future__ import annotations

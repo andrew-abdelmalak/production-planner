@@ -17,7 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Initial public baseline with core scheduling dataclasses, hard/soft constraints, genetic and ensemble optimizers, JSON loader, sample water bottling factory config, and PySide6 desktop Gantt application.
-
 - Packaged the project with `pyproject.toml`, `uv.lock` (`exclude-newer = "14 days"`), and console entry points `production-planner` and `production-planner-gui`.
 - Added generic factory CSV directory (`templates/*.csv`) and multi-sheet Excel (`templates/factory_template.xlsx`) loaders, exporters, and [docs/input-format.md](docs/input-format.md).
 - Added headless CLI (`app/cli.py`) supporting JSON, CSV, and Excel inputs/outputs, ensemble runs, scenario presets, and deterministic `--seed` runs.

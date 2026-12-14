@@ -1,6 +1,6 @@
 [project]
 name = "production-planner"
-version = "0.1.0"
+version = "0.1.1"
 description = "Multi-line production scheduling optimizer and PySide6 Gantt planner using a genetic algorithm"
 readme = "README.md"
 license = "Apache-2.0"

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Added
 - Product website under `site/`, deployed to GitHub Pages by `.github/workflows/pages.yml`.
 
@@ -28,3 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Returned zero changeover time and cost when consecutive blocks run the same SKU even if `changeover_matrices` is empty.
 - Wired `ConfigPanel` horizon, changeover, and cleaning spinboxes to `ProductionParams`, fixed `MainWindow._export_schedule()` to call `save_solution_json` (plus `.csv`/`.xlsx`), and removed import-time `supply_chain_planner.log` side effects.
 - Updated `scripts/build_exe.py` from `PyQt6` to `PySide6`.
+
+[Unreleased]: https://github.com/andrew-abdelmalak/production-planner/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/andrew-abdelmalak/production-planner/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/andrew-abdelmalak/production-planner/releases/tag/v0.1.0

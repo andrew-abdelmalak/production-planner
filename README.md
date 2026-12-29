@@ -100,19 +100,21 @@ Every worksheet, CSV file, column type, and default value is documented in [docs
 | `--output-format` | `auto` | Output format override (`auto`, `json`, `csv`, `xlsx`) |
 | `--population` | `100` | Genetic algorithm population size |
 | `--generations` | Preset or `75` | Number of GA generations |
-| `--runs` | `1` | Independent GA starts (`> 1` uses `EnsembleOptimizer`) |
+| `--runs` | Preset or `1` | Independent GA starts. With `--scenario`, both omitting `--runs` and passing `--runs 1` select the preset count. Values above 1 override it. |
 | `--scenario` | None | Weight preset (`balanced`, `heavy_week`, `light_week`, `deadline`) |
 | `--seed` | None | Random seed for reproducible schedules |
 | `--quiet` | `false` | Suppress summary table output |
 
 ### Scenario Presets
 
-| Preset | Generations | Ensemble Runs | Makespan Weight | Changeover Weight | Demand Weight |
-|---|---:|---:|---:|---:|---:|
-| `balanced` | 75 | 5 | 1.0 | 1.5 | 10.0 |
-| `heavy_week` | 100 | 7 | 0.5 | 0.5 | 20.0 |
-| `light_week` | 50 | 3 | 1.0 | 3.0 | 5.0 |
-| `deadline` | 75 | 5 | 3.0 | 0.5 | 10.0 |
+All presets require 100% demand fulfillment. The objective treats a shortfall as infeasible. The CLI applies the two weights below; it does not use the preset's `w_demand` field. The demand penalty uses `w_priority`.
+
+| Preset | Generations | Ensemble Runs | Makespan Weight | Changeover Weight |
+|---|---:|---:|---:|---:|
+| `balanced` | 75 | 5 | 1.0 | 1.5 |
+| `heavy_week` | 100 | 7 | 0.5 | 0.5 |
+| `light_week` | 50 | 3 | 1.0 | 3.0 |
+| `deadline` | 75 | 5 | 3.0 | 0.5 |
 
 ## Development and Verification
 

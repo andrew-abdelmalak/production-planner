@@ -124,7 +124,7 @@ Run lint checks, unit/integration tests, and packaging:
 # Lint with Ruff
 uv run ruff check .
 
-# Full test suite (97 tests covering constraints, objectives, loaders, solver, CLI, and offscreen GUI)
+# Full test suite (100 tests covering constraints, objectives, loaders, solver, CLI, and offscreen GUI)
 QT_QPA_PLATFORM=offscreen uv run pytest -v
 
 # Optional: build a standalone desktop executable (requires --extra build)
@@ -158,7 +158,7 @@ templates/      Ready-to-edit CSV directory and multi-sheet Excel workbook
 examples/       Sample factory configs (small_factory.json, water_factory_config.json)
 docs/           Tabular schema documentation
 scripts/        PyInstaller executable build script
-tests/          97 automated tests across core, solver, file I/O, CLI, and GUI
+tests/          100 automated tests across core, solver, file I/O, CLI, and GUI
 ```
 
 ## Contributing and Security

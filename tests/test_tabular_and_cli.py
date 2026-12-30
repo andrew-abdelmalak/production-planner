@@ -211,3 +211,97 @@ def test_offscreen_qt_main_window_smoke():
     assert window.params is not None
     assert window.config_panel.horizon_spin.value() == window.params.planning_horizon_days
     window.close()
+
+
+@pytest.fixture
+def planner_window(monkeypatch):
+    """Open the demo without requiring a display or modal dialogs."""
+    pytest.importorskip("PySide6")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from app.main_window import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QMessageBox, "information", lambda *_: None)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_: None)
+    window = MainWindow()
+    yield window
+    window.close()
+    app.processEvents()
+
+
+def test_schedule_invalidated_on_load_and_edit(planner_window, monkeypatch, tmp_path):
+    """Only the run for the displayed inputs can be exported."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QFileDialog
+
+    from core.solution import ScheduleSolution
+
+    window = planner_window
+    window._set_running(True)
+    assert not window.config_panel.isEnabled()
+    assert not window.load_btn.isEnabled()
+    best = SimpleNamespace(fitness=0, demand_pct=100, total_changeovers=0)
+    history = SimpleNamespace(runs=[], best_ever=best)
+    window._on_optimization_finished(ScheduleSolution([], window.params), history)
+    assert window.export_btn.isEnabled()
+    assert window.load_btn.isEnabled()
+    path = REPO_ROOT / "examples/water_factory_config.json"
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: (str(path), ""))
+    window._load_config()
+    assert window.solution is None
+    assert not window.export_btn.isEnabled()
+
+    window._on_optimization_finished(ScheduleSolution([], window.params), history)
+    output = tmp_path / "schedule.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
+    window._export_schedule()
+    assert output.exists()
+    window.config_panel.sku_table.item(0, 1).setText("42000")
+    assert window.solution is None
+    assert not window.run_btn.isEnabled()
+    window.config_panel.apply_btn.click()
+    assert window.run_btn.isEnabled()
+    assert not window.export_btn.isEnabled()
+    assert window.params.skus[0].demand_units == 42000
+
+
+def test_speed_matrix_round_trip(planner_window):
+    """The editor uses nominal units per hour and preserves fractional multipliers."""
+    panel = planner_window.config_panel
+    line = panel.params.lines[0]
+    sku = panel.params.skus[0].sku_id
+    cell = panel.speed_table.item(0, 0)
+    assert float(cell.text().replace(",", "")) == 2000
+    others = line.compatible_skus[1:]
+    other_rates = [line.get_speed_for_sku(s) for s in others]
+    cleaning = [item.cleaning_time_minutes for item in panel.params.lines]
+    changeovers = [m.default_minutes for m in panel.params.changeover_matrices]
+    cell.setText("1500.5")
+    panel.apply_btn.click()
+    assert line.get_speed_for_sku(sku) == pytest.approx(1500.5 * line.efficiency_percent / 100)
+    assert [line.get_speed_for_sku(s) for s in others] == other_rates
+    assert [item.cleaning_time_minutes for item in panel.params.lines] == cleaning
+    assert [m.default_minutes for m in panel.params.changeover_matrices] == changeovers
+    cell.setText("0")
+    panel.cleaning_spin.setValue(40)
+    panel.changeover_spin.setValue(90)
+    panel.apply_btn.click()
+    assert sku not in line.compatible_skus
+    assert all(item.cleaning_time_minutes == 40 for item in panel.params.lines)
+    assert all(m.default_minutes == 90 for m in panel.params.changeover_matrices)
+
+
+def test_invalid_rate_blocks_run_without_partial_edits(planner_window):
+    """Invalid numbers leave the previous configuration intact."""
+    panel = planner_window.config_panel
+    previous = panel.params.skus[0].demand_units
+    panel.sku_table.item(0, 1).setText("765")
+    for invalid in ("bad", "-1", "nan", "inf"):
+        panel.speed_table.item(0, 0).setText(invalid)
+        panel.apply_btn.click()
+        assert panel.params.skus[0].demand_units == previous
+        assert panel.apply_btn.isEnabled()
+        assert not planner_window.run_btn.isEnabled()

@@ -161,6 +161,8 @@ class MainWindow(QMainWindow):
 
         # Left: Config panel
         self.config_panel = ConfigPanel()
+        self.config_panel.edits_pending.connect(self._invalidate_schedule)
+        self.config_panel.config_changed.connect(self._invalidate_schedule)
         splitter.addWidget(self.config_panel)
 
         # Center: Gantt chart
@@ -247,14 +249,15 @@ class MainWindow(QMainWindow):
         toolbar.addSeparator()
 
         # Load config
-        load_btn = QPushButton("📂 Load Config")
-        load_btn.clicked.connect(self._load_config)
-        toolbar.addWidget(load_btn)
+        self.load_btn = QPushButton("📂 Load Config")
+        self.load_btn.clicked.connect(self._load_config)
+        toolbar.addWidget(self.load_btn)
 
         # Export schedule
-        export_btn = QPushButton("💾 Export Schedule")
-        export_btn.clicked.connect(self._export_schedule)
-        toolbar.addWidget(export_btn)
+        self.export_btn = QPushButton("💾 Export Schedule")
+        self.export_btn.setEnabled(False)
+        self.export_btn.clicked.connect(self._export_schedule)
+        toolbar.addWidget(self.export_btn)
 
         toolbar.addSeparator()
 
@@ -320,6 +323,25 @@ class MainWindow(QMainWindow):
             logger.error(f"Error loading demo: {e}", exc_info=True)
             self.status_bar.showMessage(f"Error loading demo: {e}")
 
+    def _invalidate_schedule(self):
+        """Prevent exporting results for a different configuration."""
+        self.solution = self.history = None
+        self.export_btn.setEnabled(False)
+        pending = self.config_panel.apply_btn.isEnabled()
+        self.run_btn.setEnabled(not pending)
+        self.status_label.setText(
+            "Apply changes before running" if pending else "Run to update schedule"
+        )
+        self.gantt_chart.setEnabled(False)
+        self.metrics_panel.setEnabled(False)
+
+    def _set_running(self, running):
+        """Keep the worker's inputs fixed until it finishes."""
+        self.run_btn.setEnabled(not running)
+        self.load_btn.setEnabled(not running)
+        self.config_panel.setEnabled(not running)
+        self.progress_bar.setVisible(running)
+
     def _load_config(self):
         """Load configuration from JSON, Excel (.xlsx), or CSV directory."""
         file_path, _ = QFileDialog.getOpenFileName(
@@ -339,6 +361,7 @@ class MainWindow(QMainWindow):
                     f"Config loaded: {len(self.params.lines)} lines, {len(self.params.skus)} SKUs"
                 )
                 self.config_panel.load_params(self.params)
+                self._invalidate_schedule()
                 self.status_bar.showMessage(f"Loaded: {os.path.basename(file_path)}")
             except Exception as e:
                 logger.error(f"Failed to load config: {e}", exc_info=True)
@@ -359,8 +382,8 @@ class MainWindow(QMainWindow):
         self._append_log("=" * 50)
 
         # Disable UI
-        self.run_btn.setEnabled(False)
-        self.progress_bar.setVisible(True)
+        self._invalidate_schedule()
+        self._set_running(True)
         self.progress_bar.setValue(0)
         self.status_bar.showMessage("Optimizing...")
 
@@ -394,8 +417,10 @@ class MainWindow(QMainWindow):
         self.history = history
 
         # Update UI
-        self.run_btn.setEnabled(True)
-        self.progress_bar.setVisible(False)
+        self._set_running(False)
+        self.export_btn.setEnabled(solution is not None)
+        self.gantt_chart.setEnabled(True)
+        self.metrics_panel.setEnabled(True)
 
         logger.info("Loading solution into UI panels...")
         # Update panels
@@ -417,8 +442,7 @@ class MainWindow(QMainWindow):
     def _on_optimization_error(self, error_msg, traceback_str):
         """Handle optimization error."""
         logger.error(f"Optimization failed: {error_msg}\n{traceback_str}")
-        self.run_btn.setEnabled(True)
-        self.progress_bar.setVisible(False)
+        self._set_running(False)
 
         # Log the error
         self._append_log("")

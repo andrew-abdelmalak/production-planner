@@ -7,6 +7,8 @@ Displays and allows editing of production parameters:
 - Shifts (view schedule)
 """
 
+from math import isfinite
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -31,10 +33,12 @@ class ConfigPanel(QWidget):
 
     # Signal emitted when config changes
     config_changed = Signal()
+    edits_pending = Signal()
 
     def __init__(self):
         super().__init__()
         self.params = None
+        self.edited_settings = set()
         self._init_ui()
 
     def _init_ui(self):
@@ -138,7 +142,7 @@ class ConfigPanel(QWidget):
                 border-right: 1px solid #555;
             }
         """)
-        self.sku_table.cellChanged.connect(self._on_cell_changed)
+        self.sku_table.cellChanged.connect(self._mark_edited)
         layout.addWidget(self.sku_table)
 
     def _setup_speeds_tab(self):
@@ -168,7 +172,7 @@ class ConfigPanel(QWidget):
                 font-weight: bold;
             }
         """)
-        self.speed_table.cellChanged.connect(self._on_speed_cell_changed)
+        self.speed_table.cellChanged.connect(self._mark_edited)
         layout.addWidget(self.speed_table)
 
     def _setup_settings_tab(self):
@@ -186,7 +190,7 @@ class ConfigPanel(QWidget):
         self.horizon_spin.setValue(7)
         self.horizon_spin.setSuffix(" days")
         self.horizon_spin.setStyleSheet("QSpinBox { padding: 5px; background: #333; }")
-        self.horizon_spin.valueChanged.connect(lambda: self.apply_btn.setEnabled(True))
+        self.horizon_spin.valueChanged.connect(self._mark_edited)
         form.addRow("📅 Planning Horizon:", self.horizon_spin)
 
         self.changeover_spin = QSpinBox()
@@ -194,7 +198,7 @@ class ConfigPanel(QWidget):
         self.changeover_spin.setValue(120)
         self.changeover_spin.setSuffix(" min")
         self.changeover_spin.setStyleSheet("QSpinBox { padding: 5px; background: #333; }")
-        self.changeover_spin.valueChanged.connect(lambda: self.apply_btn.setEnabled(True))
+        self.changeover_spin.valueChanged.connect(self._mark_edited)
         form.addRow("🔄 Changeover:", self.changeover_spin)
 
         self.cleaning_spin = QSpinBox()
@@ -202,7 +206,7 @@ class ConfigPanel(QWidget):
         self.cleaning_spin.setValue(60)
         self.cleaning_spin.setSuffix(" min")
         self.cleaning_spin.setStyleSheet("QSpinBox { padding: 5px; background: #333; }")
-        self.cleaning_spin.valueChanged.connect(lambda: self.apply_btn.setEnabled(True))
+        self.cleaning_spin.valueChanged.connect(self._mark_edited)
         form.addRow("🧹 Cleaning:", self.cleaning_spin)
 
         layout.addLayout(form)
@@ -239,13 +243,11 @@ class ConfigPanel(QWidget):
         scroll.setWidget(content)
         layout.addWidget(scroll)
 
-    def _on_cell_changed(self, row, col):
-        """Handle cell changes in SKU table."""
+    def _mark_edited(self):
+        """Invalidate the previous schedule as soon as the user changes an input."""
+        self.edited_settings.add(self.sender())
         self.apply_btn.setEnabled(True)
-
-    def _on_speed_cell_changed(self, row, col):
-        """Handle cell changes in Speed Matrix table."""
-        self.apply_btn.setEnabled(True)
+        self.edits_pending.emit()
 
     def _apply_changes(self):
         """Apply changes from the table to params."""
@@ -253,57 +255,47 @@ class ConfigPanel(QWidget):
             return
 
         try:
-            # Update SKU demands from table
-            for row in range(self.sku_table.rowCount()):
-                # Get demand value
-                demand_item = self.sku_table.item(row, 1)
-                stock_item = self.sku_table.item(row, 2)
+            # Parse both tables before changing the configuration.
+            quantities = []
+            rates = []
+            for row, sku in enumerate(self.params.skus):
+                demand = int(self.sku_table.item(row, 1).text().replace(",", ""))
+                stock = int(self.sku_table.item(row, 2).text().replace(",", ""))
+                if min(demand, stock) < 0:
+                    raise ValueError("Demand and stock must be nonnegative.")
+                quantities.append((sku, demand, stock))
+                for col, line in enumerate(self.params.lines):
+                    text = self.speed_table.item(row, col).text().strip()
+                    speed = 0 if text in ("❌", "") else float(text.replace(",", ""))
+                    if not isfinite(speed) or speed < 0:
+                        raise ValueError("Speed must be finite and nonnegative.")
+                    if speed and line.base_speed_units_per_hour <= 0:
+                        raise ValueError("The line needs a positive base speed.")
+                    if self.speed_table in self.edited_settings:
+                        rates.append((line, sku.sku_id, speed))
 
-                if demand_item:
-                    demand_text = demand_item.text().replace(",", "")
-                    new_demand = int(demand_text)
-                    self.params.skus[row].demand_units = new_demand
+            for sku, demand, stock in quantities:
+                sku.demand_units = demand
+                sku.starting_stock = stock
+            for line, sku_id, speed in rates:
+                if speed > 0:
+                    line.sku_speed_multipliers[sku_id] = speed / line.base_speed_units_per_hour
+                    if not line.can_produce(sku_id):
+                        line.compatible_skus.append(sku_id)
+                elif line.can_produce(sku_id):
+                    line.sku_speed_multipliers.pop(sku_id, None)
+                    line.compatible_skus.remove(sku_id)
 
-                if stock_item:
-                    stock_text = stock_item.text().replace(",", "")
-                    new_stock = int(stock_text)
-                    self.params.skus[row].starting_stock = new_stock
-
-            # Update speeds from speed matrix
-            for row in range(self.speed_table.rowCount()):
-                sku = self.params.skus[row]
-                for col in range(self.speed_table.columnCount()):
-                    line = self.params.lines[col]
-
-                    item = self.speed_table.item(row, col)
-                    if not item:
-                        continue
-
-                    # Parse speed value
-                    text = item.text().strip()
-                    if text == "❌" or text == "" or text == "0":
-                        new_speed = 0
-                    else:
-                        try:
-                            new_speed = float(text.replace(",", ""))
-                        except ValueError:
-                            continue
-
-                    # Update line data
-                    if new_speed > 0:
-                        line.sku_speed_multipliers[sku.sku_id] = new_speed
-                        if sku.sku_id not in line.compatible_skus:
-                            line.compatible_skus.append(sku.sku_id)
-                    else:
-                        line.sku_speed_multipliers.pop(sku.sku_id, None)
-                        if sku.sku_id in line.compatible_skus:
-                            line.compatible_skus.remove(sku.sku_id)
-
-            self.params.planning_horizon_days = self.horizon_spin.value()
-            for line in self.params.lines:
-                line.cleaning_time_minutes = float(self.cleaning_spin.value())
-            for matrix in self.params.changeover_matrices:
-                matrix.default_minutes = float(self.changeover_spin.value())
+            # A global override is intentional only when its control was edited.
+            if self.horizon_spin in self.edited_settings:
+                self.params.planning_horizon_days = self.horizon_spin.value()
+            if self.cleaning_spin in self.edited_settings:
+                for line in self.params.lines:
+                    line.cleaning_time_minutes = float(self.cleaning_spin.value())
+            if self.changeover_spin in self.edited_settings:
+                for matrix in self.params.changeover_matrices:
+                    matrix.default_minutes = float(self.changeover_spin.value())
+            self.edited_settings.clear()
 
             self.apply_btn.setEnabled(False)
             self.config_changed.emit()
@@ -319,6 +311,7 @@ class ConfigPanel(QWidget):
     def load_params(self, params):
         """Load parameters into the panel."""
         self.params = params
+        self.edited_settings.clear()
         self.apply_btn.setEnabled(False)
 
         if params is None:
@@ -356,12 +349,13 @@ class ConfigPanel(QWidget):
         # Fill speeds
         for row, sku in enumerate(params.skus):
             for col, line in enumerate(params.lines):
-                # Get actual speed from sku_speed_multipliers
-                speed = line.sku_speed_multipliers.get(sku.sku_id, 0)
+                speed = line.base_speed_units_per_hour * line.sku_speed_multipliers.get(
+                    sku.sku_id, 1.0
+                )
 
                 # Create item with color coding
-                if speed > 0:
-                    item = QTableWidgetItem(f"{speed:,.0f}")
+                if line.can_produce(sku.sku_id) and speed > 0:
+                    item = QTableWidgetItem(f"{speed:,}")
                     item.setBackground(QColor("#004400"))  # Dark green
                     item.setForeground(QColor("#FFFFFF"))  # White text
                 else:

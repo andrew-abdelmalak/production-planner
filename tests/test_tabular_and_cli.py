@@ -161,6 +161,40 @@ def test_cli_end_to_end_formats(tmp_path):
     assert csv_out.exists()
 
 
+@pytest.mark.parametrize(("args", "runs"), [([], 7), (["--runs", "1"], 1), (["--runs", "3"], 3)])
+def test_scenario_runs(args, runs, capsys):
+    """An explicit run count wins even when it is one."""
+    from unittest.mock import patch
+
+    with (
+        patch("app.cli.GeneticOptimizer") as single,
+        patch("app.cli.EnsembleOptimizer") as ensemble,
+        patch("app.cli.evaluate_solution", return_value={"feasible": True}),
+        patch("app.cli.print_solution_summary"),
+        patch("app.cli.get_demand_fulfillment_pct", return_value=100),
+    ):
+        ensemble.return_value.solve.return_value = (None, None)
+        assert (
+            cli_main(["-i", str(REPO_ROOT / "templates"), "--scenario", "heavy_week", *args]) == 0
+        )
+        if runs == 1:
+            single.assert_called_once()
+            ensemble.assert_not_called()
+        else:
+            single.assert_not_called()
+            assert ensemble.call_args.kwargs["num_runs"] == runs
+        params = (single if runs == 1 else ensemble).call_args.args[0]
+        assert f"w_priority={params.w_priority}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("runs", ["0", "-1"])
+def test_reject_nonpositive_runs(runs):
+    """Reject invalid counts before attempting to load the input."""
+    with pytest.raises(SystemExit) as exc:
+        cli_main(["-i", "missing.json", "--runs", runs])
+    assert exc.value.code == 2
+
+
 def test_offscreen_qt_main_window_smoke():
     """PySide6 MainWindow initializes offscreen, loads demo parameters, and renders panels."""
     pytest.importorskip("PySide6")

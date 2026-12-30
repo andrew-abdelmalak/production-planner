@@ -62,8 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--runs",
         type=int,
-        default=1,
-        help="Number of independent GA runs (1=single GA, >1=ensemble).",
+        default=None,
+        help="Positive number of independent GA runs (default: scenario preset or 1).",
     )
     parser.add_argument(
         "--scenario",
@@ -111,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.runs is not None and args.runs < 1:
+        parser.error("--runs must be positive")
 
     if args.seed is not None:
         random.seed(args.seed)
@@ -125,8 +127,10 @@ def main(argv: list[str] | None = None) -> int:
         params.w_changeover = scenario.w_changeover
         if generations is None:
             generations = scenario.generations
-        if runs == 1:
+        if runs is None:
             runs = scenario.ensemble_runs
+    if runs is None:
+        runs = 1
     if generations is None:
         generations = 75
 
@@ -155,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     demand_pct = get_demand_fulfillment_pct(solution)
 
     if not args.quiet:
+        print(f"Runs: {runs}; demand penalty weight: w_priority={params.w_priority}")
         print_solution_summary(solution)
         print(f"Overall demand fulfillment: {demand_pct:.1f}%")
         if args.output:

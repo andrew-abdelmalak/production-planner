@@ -100,14 +100,14 @@ Every worksheet, CSV file, column type, and default value is documented in [docs
 | `--output-format` | `auto` | Output format override (`auto`, `json`, `csv`, `xlsx`) |
 | `--population` | `100` | Genetic algorithm population size |
 | `--generations` | Preset or `75` | Number of GA generations |
-| `--runs` | Preset or `1` | Independent GA starts. With `--scenario`, both omitting `--runs` and passing `--runs 1` select the preset count. Values above 1 override it. |
+| `--runs` | Preset or `1` | Independent GA starts. `--scenario heavy_week` defaults to 7 starts. `--scenario heavy_week --runs 1` runs once. Any positive count overrides the preset. |
 | `--scenario` | None | Weight preset (`balanced`, `heavy_week`, `light_week`, `deadline`) |
 | `--seed` | None | Random seed for reproducible schedules |
 | `--quiet` | `false` | Suppress summary table output |
 
 ### Scenario Presets
 
-All presets require 100% demand fulfillment. The objective treats a shortfall as infeasible. The CLI applies the two weights below; it does not use the preset's `w_demand` field. The demand penalty uses `w_priority`.
+All presets require 100% demand fulfillment. The objective treats a shortfall as infeasible. The CLI applies the two weights below and reports the input's demand penalty weight (`w_priority`, default `2.0`).
 
 | Preset | Generations | Ensemble Runs | Makespan Weight | Changeover Weight |
 |---|---:|---:|---:|---:|
@@ -124,7 +124,7 @@ Run lint checks, unit/integration tests, and packaging:
 # Lint with Ruff
 uv run ruff check .
 
-# Full test suite (91 tests covering constraints, objectives, loaders, solver, CLI, and offscreen GUI)
+# Full test suite (97 tests covering constraints, objectives, loaders, solver, CLI, and offscreen GUI)
 QT_QPA_PLATFORM=offscreen uv run pytest -v
 
 # Optional: build a standalone desktop executable (requires --extra build)
@@ -158,7 +158,7 @@ templates/      Ready-to-edit CSV directory and multi-sheet Excel workbook
 examples/       Sample factory configs (small_factory.json, water_factory_config.json)
 docs/           Tabular schema documentation
 scripts/        PyInstaller executable build script
-tests/          91 automated tests across core, solver, file I/O, CLI, and GUI
+tests/          97 automated tests across core, solver, file I/O, CLI, and GUI
 ```
 
 ## Contributing and Security

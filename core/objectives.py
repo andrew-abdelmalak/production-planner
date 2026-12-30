@@ -285,12 +285,8 @@ def objective_changeover_detailed(solution: ScheduleSolution) -> dict:
 
 def get_produced_counts(solution: ScheduleSolution) -> dict[str, int]:
     """Helper to get total produced units per SKU."""
-    counts = {}
-    for ls in solution.line_solutions:
-        line_counts = ls.get_units_by_sku()
-        for sku_id, units in line_counts.items():
-            counts[sku_id] = counts.get(sku_id, 0) + units
-    return counts
+    return solution.get_units_by_sku()
+
 
 def objective_demand_penalty(solution: ScheduleSolution) -> float:
     """
@@ -402,7 +398,7 @@ def objective_otif(solution: ScheduleSolution) -> float:
 
     A SKU is considered OTIF if:
     1. 100% of demand is fulfilled (In-Full)
-    2. The last production block completes before due_date (On-Time)
+    2. Stock plus completed blocks first cover demand by the deadline (On-Time)
 
     Args:
         solution: Complete schedule solution
@@ -421,26 +417,25 @@ def objective_otif_detailed(solution: ScheduleSolution) -> dict:
     Returns:
         Dictionary with per-SKU OTIF status and overall percentage
     """
-    fulfillment = solution.get_demand_fulfillment()
     sku_details = {}
 
     total_with_due_date = 0
     total_on_time_in_full = 0
 
-    # Get completion times per SKU
-    sku_completion_times = {}
-    for ls in solution.line_solutions:
-        for block in ls.production_blocks:
-            if block.sku_id not in sku_completion_times:
-                sku_completion_times[block.sku_id] = block.end_time
-            else:
-                # Track the latest completion time for each SKU
-                if block.end_time > sku_completion_times[block.sku_id]:
-                    sku_completion_times[block.sku_id] = block.end_time
+    # Each SKU has one demand target. Allocate each block once, at its end.
+    targets = {s.sku_id: s.demand_units - s.starting_stock for s in solution.params.skus}
+    produced = {key: 0 for key in targets}
+    sku_completion_times = {
+        key: solution.params.start_date for key, units in targets.items() if units <= 0
+    }
+    for block in sorted(solution.get_all_blocks(), key=lambda b: b.end_time):
+        key = block.sku_id
+        produced[key] += block.units_produced
+        if produced[key] >= targets[key] and key not in sku_completion_times:
+            sku_completion_times[key] = block.end_time
 
     for sku in solution.params.skus:
-        ratio = fulfillment.get(sku.sku_id, 0.0)
-        in_full = ratio >= 1.0  # 100% fulfilled
+        in_full = sku.sku_id in sku_completion_times
 
         # Check on-time if due_date is set
         completion_time = sku_completion_times.get(sku.sku_id)
@@ -451,7 +446,6 @@ def objective_otif_detailed(solution: ScheduleSolution) -> dict:
             if completion_time is not None:
                 on_time = completion_time <= sku.due_date
             else:
-                # No production scheduled = late
                 on_time = False
 
             is_otif = in_full and on_time
@@ -463,7 +457,7 @@ def objective_otif_detailed(solution: ScheduleSolution) -> dict:
         sku_details[sku.sku_id] = {
             "name": sku.name,
             "demand": sku.demand_units,
-            "produced": int(sku.demand_units * ratio),
+            "produced": produced[sku.sku_id],
             "in_full": in_full,
             "due_date": sku.due_date.isoformat() if sku.due_date else None,
             "completion_time": completion_time.isoformat() if completion_time else None,
@@ -491,6 +485,7 @@ def objective_otif_detailed(solution: ScheduleSolution) -> dict:
 # ========================================
 # OBJECTIVE 4: Line Utilization
 # ========================================
+
 
 def objective_utilization(solution: ScheduleSolution) -> float:
     """
@@ -714,6 +709,9 @@ def print_solution_summary(solution: ScheduleSolution) -> None:
     demand_details = results.get("demand_details", {})
     for sku_id, info in demand_details.items():
         status = "✓" if info["fulfillment_pct"] >= 100 else "✗"
-        print(f"  {status} {sku_id}: {info['fulfillment_pct']:.1f}% ({info['produced']:,}/{info['demand']:,})")
+        print(
+            f"  {status} {sku_id}: {info['fulfillment_pct']:.1f}% "
+            f"({info['starting_stock']:,} stock + {info['produced']:,} produced / {info['demand']:,} required)"
+        )
 
     print("\n" + "=" * 70)

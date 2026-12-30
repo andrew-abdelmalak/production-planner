@@ -61,7 +61,6 @@ class ScenarioConfig:
     ensemble_runs: int
     w_makespan: float
     w_changeover: float
-    w_demand: float
     description: str
 
 
@@ -71,7 +70,6 @@ SCENARIO_BALANCED = ScenarioConfig(
     ensemble_runs=5,
     w_makespan=1.0,
     w_changeover=1.5,
-    w_demand=10.0,  # High to ensure demand is met
     description="Default balanced optimization"
 )
 
@@ -81,7 +79,6 @@ SCENARIO_HEAVY_WEEK = ScenarioConfig(
     ensemble_runs=7,
     w_makespan=0.5,
     w_changeover=0.5,
-    w_demand=20.0,  # Prioritize meeting demand
     description="High demand week - focus on meeting all demand"
 )
 
@@ -91,7 +88,6 @@ SCENARIO_LIGHT_WEEK = ScenarioConfig(
     ensemble_runs=3,
     w_makespan=1.0,
     w_changeover=3.0,  # Heavily prioritize zero changeovers
-    w_demand=5.0,
     description="Low demand week - optimize for zero changeovers"
 )
 
@@ -101,7 +97,6 @@ SCENARIO_DEADLINE = ScenarioConfig(
     ensemble_runs=5,
     w_makespan=3.0,  # Prioritize finishing quickly
     w_changeover=0.5,
-    w_demand=10.0,
     description="Deadline-critical - minimize total time"
 )
 

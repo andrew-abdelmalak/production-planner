@@ -26,6 +26,43 @@ def make_block(sku_id, line_id, units, start_hour, end_hour, block_id="B1"):
 class TestOTIFCalculation(unittest.TestCase):
     """Test OTIF percentage calculation."""
 
+    def test_first_coverage_includes_stock_but_production_does_not(self):
+        """Later surplus and another SKU cannot change the first coverage time."""
+        start = datetime(2025, 2, 1)
+        due = start + timedelta(days=1)
+        params = ProductionParams(
+            lines=[],
+            shifts=[],
+            start_date=start,
+            skus=[
+                SKU("A", "Stock", 1000, starting_stock=1000, due_date=due),
+                SKU("B", "Mixed", 1000, starting_stock=600, due_date=due),
+                SKU("C", "Partial", 1000, starting_stock=600, due_date=due),
+                SKU("D", "Late", 1000, starting_stock=600, due_date=due),
+                SKU("E", "No deadline", 1000, starting_stock=1000),
+            ],
+        )
+        blocks = [
+            make_block("B", "L1", 200, 22, 24),
+            make_block("C", "L1", 399, 1, 5),
+            make_block("D", "L1", 400, 25, 29),
+        ]
+        other = [make_block("B", "L2", 200, 1, 3)]
+        solution = ScheduleSolution([LineSolution("L1", blocks), LineSolution("L2", other)], params)
+        details = objective_otif_detailed(solution)["by_sku"]
+        assert details["A"]["produced"] == 0 and details["A"]["is_otif"]
+        assert details["A"]["completion_time"] == start.isoformat()
+        assert details["B"]["produced"] == 400 and details["B"]["is_otif"]
+        assert details["B"]["completion_time"] == due.isoformat()
+        assert details["C"]["completion_time"] is None and not details["C"]["is_otif"]
+        assert solution.get_unfulfilled_demand() == {"C": 1}
+        assert details["D"]["in_full"] and not details["D"]["on_time"]
+        assert details["E"]["is_otif"] and details["E"]["produced"] == 0
+        other.append(make_block("B", "L2", 200, 30, 32))
+        assert (
+            objective_otif_detailed(solution)["by_sku"]["B"]["completion_time"] == due.isoformat()
+        )
+
     def test_all_on_time_in_full(self):
         """100% OTIF when all SKUs are on-time and in-full."""
         due_date = datetime(2025, 2, 10, 0, 0)  # Due Feb 10

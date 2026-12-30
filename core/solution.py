@@ -224,6 +224,14 @@ class ScheduleSolution:
         """Count total number of changeovers across all lines."""
         return sum(ls.get_num_changeovers() for ls in self.line_solutions)
 
+    def get_units_by_sku(self) -> dict[str, int]:
+        """Count production blocks only, excluding stock at the planning start."""
+        produced = {}
+        for ls in self.line_solutions:
+            for sku_id, units in ls.get_units_by_sku().items():
+                produced[sku_id] = produced.get(sku_id, 0) + units
+        return produced
+
     def get_demand_fulfillment(self) -> dict[str, float]:
         """
         Calculate demand fulfillment percentage for each SKU.
@@ -231,11 +239,7 @@ class ScheduleSolution:
         Returns:
             Dict mapping sku_id -> fulfillment ratio (0.0 to 1.0+)
         """
-        # Count produced units by SKU
-        produced = {}
-        for ls in self.line_solutions:
-            for sku_id, units in ls.get_units_by_sku().items():
-                produced[sku_id] = produced.get(sku_id, 0) + units
+        produced = self.get_units_by_sku()
 
         # Calculate fulfillment ratio for each SKU
         fulfillment = {}
@@ -257,13 +261,11 @@ class ScheduleSolution:
         Returns:
             Dict mapping sku_id -> units still needed (0 if fulfilled)
         """
-        fulfillment = self.get_demand_fulfillment()
+        produced = self.get_units_by_sku()
         unfulfilled = {}
 
         for sku in self.params.skus:
-            demand = sku.demand_units
-            ratio = fulfillment.get(sku.sku_id, 0.0)
-            shortfall = max(0, int(demand * (1.0 - ratio)))
+            shortfall = sku.demand_units - sku.starting_stock - produced.get(sku.sku_id, 0)
             if shortfall > 0:
                 unfulfilled[sku.sku_id] = shortfall
 
